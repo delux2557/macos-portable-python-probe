@@ -158,6 +158,10 @@ REQUIRED_STDLIB = (
     "lib/python3.12/ctypes/__init__.py",
 )
 REQUIRED_DYNLOAD = ("_ssl", "_sqlite3", "_ctypes", "_hashlib", "_socket")
+# darwin 版 python-build-standalone 把 ssl/hashlib 静态编进解释器：包内确实没有
+# _ssl*.so / _hashlib*.so（20261215 aarch64 实测；`import ssl` 正常，OpenSSL 3.5.10）。
+# 这两项交给运行时导入自检（RUNTIME_IMPORT_CHECK）兜底，静态阶段按平台豁免。
+DYNLOAD_STATIC_ON_DARWIN = ("_ssl", "_hashlib")
 
 _MH_MAGIC_64 = b"\xcf\xfa\xed\xfe"
 _MH_MAGIC_32 = b"\xce\xfa\xed\xfe"
@@ -381,6 +385,8 @@ def _verify_static(dest: Path, target: Target) -> tuple[list[str], dict]:
             issues.append(f"缺少标准库：{rel}")
     dyn = dest / "lib" / "python3.12" / "lib-dynload"
     for name in REQUIRED_DYNLOAD:
+        if target.platform == "darwin" and name in DYNLOAD_STATIC_ON_DARWIN:
+            continue  # 静态编入解释器，见 DYNLOAD_STATIC_ON_DARWIN 注释
         if not any(dyn.glob(f"{name}*.so")):
             issues.append(f"缺少扩展模块：lib/python3.12/lib-dynload/{name}*.so")
     return issues, {"macho": macho, "signed": signed, "symlinks": links}
