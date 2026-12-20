@@ -1,22 +1,44 @@
 name: macos-portable-python
-# 诊断：macOS 便携包里的 _ssl/_hashlib 到底是什么形态（动态模块还是静态内置）
+# 验证：miniagent 的 macOS 便携 CPython 在真 Mac 上能否下载、校验、解压并真实运行
 on:
   workflow_dispatch:
 
 jobs:
-  inspect:
-    runs-on: macos-latest
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest   # Apple Silicon
+            arch: arm64
+          - runner: macos-15-intel # Intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
     steps:
-      - name: 包内结构与运行时
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 宿主信息
         run: |
-          URL="https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16+20261215-aarch64-apple-darwin-install_only_stripped.tar.gz"
-          curl -sSL -o /tmp/pbs.tgz "$URL"
-          ls -lh /tmp/pbs.tgz
-          echo "=== 含 ssl/hashlib 的条目 ==="
-          tar -tzf /tmp/pbs.tgz | grep -iE '_ssl|_hashlib' | head -20 || echo "(没有 _ssl/_hashlib 文件)"
-          echo "=== lib-dynload 前 12 条 ==="
-          tar -tzf /tmp/pbs.tgz | grep 'lib-dynload/' | head -12
-          mkdir -p /tmp/pbs && tar -xzf /tmp/pbs.tgz -C /tmp/pbs
-          ls /tmp/pbs/python/lib/python3.12/lib-dynload 2>/dev/null | head -20 || true
-          echo "=== 真实运行 ==="
-          /tmp/pbs/python/bin/python3 -c "import ssl, hashlib; print('OPENSSL:', ssl.OPENSSL_VERSION); print('RUNTIME-OK')"
+          uname -a
+          echo "目标 arch: ${{ matrix.arch }}"
+      - name: 下载便携 Python（含静态校验 + 本机运行时导入自检）
+        run: python3 selfhost/fetch_portable_python.py --platform darwin --arch ${{ matrix.arch }} --force
+      - name: 复验（--verify-only）
+        run: python3 selfhost/fetch_portable_python.py --platform darwin --arch ${{ matrix.arch }} --verify-only
+      - name: 真实运行便携解释器 + stdlib 冒烟
+        run: |
+          set -e
+          PY="$PWD/python-macos/bin/python3"
+          ls -l "$PY"; file "$PY" || true
+          "$PY" -V
+          "$PY" - <<'PY'
+          import ctypes, hashlib, json, sqlite3, ssl, sys, zoneinfo
+          print("version:", sys.version.split()[0])
+          print("pointer bits:", 8 * ctypes.sizeof(ctypes.c_void_p))
+          print("openssl:", ssl.OPENSSL_VERSION)
+          print("sqlite:", sqlite3.sqlite_version)
+          print("zoneinfo:", zoneinfo.ZoneInfo("Asia/Shanghai"))
+          print("RUNTIME-OK")
+          PY
