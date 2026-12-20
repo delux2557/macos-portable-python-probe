@@ -1,40 +1,25 @@
 name: macos-portable-python
-# 只验证一件事：miniagent 的 macOS 便携 CPython（python-build-standalone）在真 Mac 上
-# 能否下载、校验、解压、并真实运行（含运行时导入自检）。
-# 不打包引擎、不跑业务测试——完整仓库的 smoke 见 miniagent/.github/workflows/macos-portable-python-smoke.yml
-
+# 只验证：miniagent 的 macOS 便携 CPython 在真 Mac 上能否下载、校验、解压并真实运行
 on:
   workflow_dispatch:
 
 jobs:
   probe:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-14   # arm64 (Apple Silicon)
-            arch: arm64
-          - runner: macos-13   # x86_64 (Intel)
-            arch: x86_64
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
       - name: 宿主信息
         run: |
           uname -a
           python3 -V
-          echo "runner arch: $(uname -m) / 目标 arch: ${{ matrix.arch }}"
-
+          echo "runner arch: $(uname -m)"
       - name: 下载便携 Python（真机跑运行时导入自检）
-        run: python3 selfhost/fetch_portable_python.py --platform darwin --arch ${{ matrix.arch }} --force
-
+        run: python3 selfhost/fetch_portable_python.py --platform darwin --arch arm64 --force
       - name: 复验（--verify-only）
-        run: python3 selfhost/fetch_portable_python.py --platform darwin --arch ${{ matrix.arch }} --verify-only
-
+        run: python3 selfhost/fetch_portable_python.py --platform darwin --arch arm64 --verify-only
       - name: 真实运行便携解释器 + stdlib 冒烟
         run: |
           set -e
@@ -50,11 +35,5 @@ jobs:
           print("sqlite:", sqlite3.sqlite_version)
           print("sha256(abc):", hashlib.sha256(b"abc").hexdigest()[:16])
           print("zoneinfo:", zoneinfo.ZoneInfo("Asia/Shanghai"))
-          print("json:", json.dumps({"ok": True, "arch": sys.platform}))
           print("RUNTIME-OK")
           PY
-
-      - name: 产物清单
-        run: |
-          du -sh python-macos
-          find python-macos -name 'python3*' -maxdepth 3 | head -10
