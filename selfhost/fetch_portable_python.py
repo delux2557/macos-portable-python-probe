@@ -87,12 +87,13 @@ TARGETS: dict[tuple[str, str], Target] = {
     ("darwin", "aarch64"): Target(
         "darwin", "aarch64", "aarch64-apple-darwin", "python-macos",
         f"{_RELEASE}/{_STEM}-aarch64-apple-darwin-install_only_stripped.tar.gz",
-        "",  # 待固定：从该 release 的 SHASUMS256.txt 取对应行填入（不得凭印象填写）
+        # 取自该 release 的 asset digest（GitHub API；20261215 起 release 不再附 SHASUMS256.txt）
+        "608715a9847420a9928bdf8d2fb8138b85fdd688880a5f957c25513160597255",
     ),
     ("darwin", "x86_64"): Target(
         "darwin", "x86_64", "x86_64-apple-darwin", "python-macos",
         f"{_RELEASE}/{_STEM}-x86_64-apple-darwin-install_only_stripped.tar.gz",
-        "",  # 待固定：同上
+        "c6383b7e07bfda82bde259e716b1a66b57e794601bc883c4a60a14d5685fa995",
     ),
 }
 
